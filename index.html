@@ -286,10 +286,62 @@
     #title .t2{font-size:clamp(13px,3vw,20px)}
     #gestChip{top:calc(var(--safe-t) + 76px);left:14px;font-size:11px;padding:5px 10px 5px 8px}
     #camWrap{width:82px;height:62px;left:14px;top:calc(var(--safe-t) + 112px)}
-    #dock{gap:7px;padding:6px 8px;bottom:calc(var(--safe-b) + 8px)}
-    .btn{width:38px;height:38px;font-size:16px}
+    #dock{gap:5px;padding:6px 7px;bottom:calc(var(--safe-b) + 8px)}
+    .btn{width:34px;height:34px;font-size:15px}
     #panel{top:calc(var(--safe-t) + 8px);max-height:calc(100vh - 90px)}
   }
+
+  /* ===== 照片查看器（捏合手势打开 / 可放大 / 左右滑动切图） ===== */
+  #viewer{
+    position:fixed;inset:0;z-index:30;display:none;
+    background:radial-gradient(120% 90% at 50% 40%,rgba(18,14,34,.92),rgba(4,4,10,.97));
+    backdrop-filter:blur(22px) saturate(130%);
+    -webkit-backdrop-filter:blur(22px) saturate(130%);
+    opacity:0;transition:opacity .28s ease;
+  }
+  #viewer.on{display:flex;flex-direction:column;opacity:1}
+  #viewer .vw-stage{
+    flex:1;position:relative;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;touch-action:none;
+  }
+  #viewer img{
+    max-width:88vw;max-height:74vh;object-fit:contain;border-radius:14px;
+    box-shadow:0 24px 80px rgba(0,0,0,.7),0 0 0 1px rgba(255,235,200,.22);
+    will-change:transform;transition:transform .12s linear;
+    -webkit-user-select:none;user-select:none;
+  }
+  #viewer .vw-empty{
+    color:#cfd6ef;font-size:14px;line-height:1.9;text-align:center;
+    padding:28px 30px;border:1px dashed rgba(255,255,255,.18);border-radius:18px;
+  }
+  #viewer .vw-nav{
+    position:absolute;top:50%;transform:translateY(-50%);
+    width:48px;height:48px;border-radius:50%;cursor:pointer;
+    background:rgba(8,8,16,.52);border:1px solid rgba(255,255,255,.26);
+    box-shadow:0 4px 16px rgba(0,0,0,.45);
+    color:#f8efdd;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center;
+    z-index:2;
+  }
+  #viewer .vw-nav.prev{left:14px}
+  #viewer .vw-nav.next{right:14px}
+  #viewer #vwClose{
+    position:absolute;top:calc(var(--safe-t) + 14px);right:16px;z-index:3;
+    width:40px;height:40px;border-radius:50%;cursor:pointer;
+    background:rgba(8,8,16,.52);border:1px solid rgba(255,255,255,.26);
+    box-shadow:0 4px 16px rgba(0,0,0,.4);
+    color:#f8efdd;font-size:17px;
+  }
+  #viewer .vw-bar{
+    flex:0 0 auto;padding:10px 16px calc(var(--safe-b) + 14px);
+    display:flex;flex-direction:column;gap:8px;align-items:center;
+  }
+  #viewer .vw-thumbs{display:flex;gap:8px;overflow-x:auto;max-width:92vw;padding:2px}
+  #viewer .vw-thumbs img{
+    width:46px;height:46px;object-fit:cover;border-radius:8px;cursor:pointer;
+    opacity:.45;box-shadow:0 0 0 1px rgba(255,255,255,.12);transition:opacity .2s,box-shadow .2s;
+  }
+  #viewer .vw-thumbs img.on{opacity:1;box-shadow:0 0 0 2px rgba(255,214,150,.9)}
+  #viewer .vw-tip{color:#a9b3d0;font-size:11.5px;letter-spacing:.02em;text-align:center}
   ::-webkit-scrollbar{width:0;height:0}
 </style>
 </head>
@@ -314,6 +366,7 @@
 <div id="dock">
   <button class="btn" data-act="music"  title="圣诞音乐">🎵</button>
   <button class="btn" data-act="hand"   title="开启摄像头手势">🖐</button>
+  <button class="btn" data-act="photo"  title="照片查看器（可手势捏合打开）">🖼</button>
   <button class="btn" data-act="burst"  title="手动放烟花">✨</button>
   <button class="btn" data-act="panel"  title="装扮 / 祝福">🎨</button>
   <button class="btn" data-act="reset"  title="重置">↺</button>
@@ -353,10 +406,11 @@
 
   <h3>手势说明</h3>
   <div class="hint">
-    <b style="color:#ffd7ea">🖐 张手</b>：礼物盒 + 粒子全屏爆开<br>
-    <b style="color:#ffd7ea">✊ 握拳</b>：粒子急速收拢、聚成树<br>
-    <b style="color:#ffd7ea">🤏 捏合</b>：镜头拉近，看树的细节<br>
-    <b style="color:#ffd7ea">👋 左右挥</b>：树加速旋转
+    <b style="color:#ffd7ea">🖐 张手</b>：树散成一团云雾，跟着手掌走<br>
+    <b style="color:#ffd7ea">✊ 握拳</b>：云雾瞬间收拢、重新聚成树<br>
+    <b style="color:#ffd7ea">🤏 捏合</b>（拇指+食指）：打开照片墙，开合放大<br>
+    <b style="color:#ffd7ea">👉 食指左右滑</b>：在照片之间切换<br>
+    <b style="color:#ffd7ea">👋 整只手左右挥</b>：树加速旋转
   </div>
 
   <h3>怎么玩 / 怎么发</h3>
@@ -371,6 +425,23 @@
   <div class="hint">
     拖动 = 转树 · 双指 = 缩放 · 轻点 = 小烟花<br>
     <span class="kbd">空格</span> 爆开 &nbsp; <span class="kbd">R</span> 重置 &nbsp; <span class="kbd">M</span> 音乐
+  </div>
+</div>
+
+<!-- ===== 照片查看器：捏合（拇指+食指）打开，可放大，食指左右滑切图 ===== -->
+<div id="viewer">
+  <button id="vwClose" aria-label="关闭">✕</button>
+  <div class="vw-stage" id="vwStage">
+    <img id="vwImg" alt="照片" draggable="false">
+    <button class="vw-nav prev" id="vwPrev" aria-label="上一张">‹</button>
+    <button class="vw-nav next" id="vwNext" aria-label="下一张">›</button>
+    <div class="vw-empty" id="vwEmpty" style="display:none">
+      还没有照片 🖼<br>先点底部 🎨 →「＋ 上传照片」，<br>再用拇指和食指捏合打开这里
+    </div>
+  </div>
+  <div class="vw-bar">
+    <div class="vw-thumbs" id="vwThumbs"></div>
+    <div class="vw-tip">🤏 拇指食指开合 = 放大缩小 · 👉 食指向左右滑 = 切照片 · ✕ 或 Esc 关闭</div>
   </div>
 </div>
 
@@ -429,6 +500,22 @@ var S = {
   mode: 'idle',
   gatherUntil: 0,
   scatterUntil: 0,
+  // 手掌控场：散开的云雾跟随手掌位置（世界坐标）
+  followHand: false,
+  attract: { x: 0, y: 0, z: 0 },
+  attractOn: false,
+  cloud: 0,                     // 装饰物"飘进掌心云团"的插值量 0~1
+  lastHandAt: -99,
+  // 开场：透明五角星螺旋上升 → 随机揭示整棵树
+  introOn: false,
+  introT0: 0,
+  introDone: false,
+  // 照片查看器
+  viewerOpen: false,
+  viewerIdx: 0,
+  viewZoom: 1,
+  viewPanX: 0,
+  viewPanY: 0,
   // 界面
   lightMul: 1, snowMul: 1, spinMul: 1,
   themeIndex: 0,
@@ -450,7 +537,7 @@ var CX = 0, CY = 0;  // 画面中心（树心）
 function resize() {
   VW = window.innerWidth;
   VH = window.innerHeight;
-  DPR = Math.min(window.devicePixelRatio || 1, IS_SMALL ? 1.6 : 1.8) * dprScale;
+  DPR = Math.min(window.devicePixelRatio || 1, IS_SMALL ? 1.85 : 2.2) * dprScale;   // 更清晰的渲染分辨率
   cv.width = Math.round(VW * DPR);
   cv.height = Math.round(VH * DPR);
   cv.style.width = VW + 'px';
@@ -472,13 +559,14 @@ function resize() {
  * ------------------------------------------------------------------------- */
 var THEMES = [
   {
-    id: 'gold', name: '暖金粉',
-    tree: [[255, 194, 108], [255, 224, 152], [255, 156, 188], [255, 128, 176]],
-    lights: [[255, 88, 88], [255, 212, 92], [124, 255, 176], [255, 146, 222]],
-    heart: [255, 150, 200],
-    sky: ['#070c22', '#03050f', '#01020a'],
-    nebula: [[92, 46, 158], [26, 62, 132], [150, 60, 110]],
-    swatch: 'linear-gradient(135deg,#ffd79a,#ff9ecb 60%,#7fd6ff)'
+    id: 'gold', name: '暗金绿',
+    tree: [[232, 178, 96], [255, 218, 150], [214, 158, 120], [180, 132, 96]],
+    // 低饱和：古金 / 墨绿 / 暗红 / 暖白，统一在一套暖冷平衡里
+    lights: [[226, 186, 108], [96, 176, 124], [198, 86, 78], [246, 228, 192]],
+    heart: [255, 186, 196],
+    sky: ['#060a1c', '#03050e', '#010108'],
+    nebula: [[70, 56, 120], [22, 54, 96], [96, 62, 86]],
+    swatch: 'linear-gradient(135deg,#e2ba6c,#79b184 60%,#c6564e)'
   },
   {
     id: 'ice', name: '极光蓝',
@@ -537,6 +625,12 @@ function buildSprites() {
   SPR.heart = makeGlowSprite(TH.heart[0], TH.heart[1], TH.heart[2], 96);
   SPR.white = makeGlowSprite(235, 245, 255, 64);
   SPR.gold = makeGlowSprite(255, 214, 140, 64);
+  // 树上的小球颗粒：绿 / 金 / 红（少量）——暗调，不刺眼
+  SPR.bauble = [
+    makeGlowSprite(96, 176, 124, 64),   // 墨绿
+    makeGlowSprite(226, 186, 108, 64),  // 古金
+    makeGlowSprite(198, 86, 78, 64)     // 暗红（少量）
+  ];
 }
 
 /* 球形点渲染：把精灵按尺寸贴上去 */
@@ -677,6 +771,7 @@ var TREE = { H: 620, R: 235, turns: 9 };
 
 var tree = [];     // 树主体粒子
 var ornaments = []; // 彩灯
+var baubles = [];   // 小球颗粒（绿 / 金 / 少量红）
 var bells = [];    // 铃铛
 var flakes = [];   // 白色雪花装饰（挂在树上）
 var giftBoxes = []; // 树下礼物盒
@@ -725,14 +820,16 @@ function buildTree() {
       twSp: rnd(1.2, 3.4),
       delay: u * 1.5 + rnd(0.5),        // 从底到顶生长的延迟
       appear: 0,
+      // 散开跟手时，每颗粒子在"手掌云团"里的固定偏移（保证是一团，而不是一坨）
+      ox: rnd(-1, 1), oy: rnd(-1, 1), oz: rnd(-1, 1),
       rk: (Math.random() * 4096) | 0,   // 抽稀用的随机标记
       strand: strand
     });
   }
 
-  // ---- 彩灯：贴在圆锥表面，红/黄/绿/粉 ----
+  // ---- 彩灯：贴在圆锥表面（数量与亮度都压低，走暗调） ----
   ornaments.length = 0;
-  var on = IS_SMALL ? 100 : 150;
+  var on = IS_SMALL ? 70 : 104;
   for (var j = 0; j < on; j++) {
     var uu = Math.pow(Math.random(), 0.72) * 0.965;
     var yy = -TREE.H * 0.5 + uu * TREE.H;
@@ -741,10 +838,33 @@ function buildTree() {
     ornaments.push({
       x: Math.cos(aa) * rr, y: yy, z: Math.sin(aa) * rr,
       c: j % TH.lights.length,
-      size: rnd(12, 22),
+      size: rnd(9, 17),
       ph: rnd(TAU),
-      sp: rnd(0.9, 2.6),
-      bl: rnd(0.55, 1)
+      sp: rnd(0.7, 2.0),
+      bl: rnd(0.32, 0.62),
+      ox: rnd(-1, 1), oy: rnd(-1, 1), oz: rnd(-1, 1)
+    });
+  }
+
+  // ---- 小球颗粒：绿色最多、金黄色次之、少量暗红（像挂满树的玻璃球） ----
+  baubles.length = 0;
+  var bn = IS_SMALL ? 62 : 96;
+  for (var bi = 0; bi < bn; bi++) {
+    var bnu = Math.pow(Math.random(), 0.78) * 0.98;
+    var bny = -TREE.H * 0.5 + bnu * TREE.H;
+    var bnr = TREE.R * Math.pow(1 - bnu, 0.86);
+    var bna = rnd(TAU);
+    var bnd = Math.random();
+    baubles.push({
+      x: Math.cos(bna) * bnr * rnd(0.92, 1.03),
+      y: bny,
+      z: Math.sin(bna) * bnr * rnd(0.92, 1.03),
+      // 0 绿 / 1 金 / 2 红：红只占 8%
+      ci: bnd < 0.60 ? 0 : (bnd < 0.92 ? 1 : 2),
+      s: rnd(7, 14),          // 世界单位，绘制时再乘投影缩放
+      ph: rnd(TAU),
+      sp: rnd(0.5, 1.4),
+      ox: rnd(-1, 1), oy: rnd(-1, 1), oz: rnd(-1, 1)
     });
   }
 
@@ -757,7 +877,8 @@ function buildTree() {
     var ba = rnd(TAU);
     bells.push({
       x: Math.cos(ba) * br2, y: by, z: Math.sin(ba) * br2,
-      s: rnd(12, 19), ph: rnd(TAU)
+      s: rnd(12, 19), ph: rnd(TAU),
+      ox: rnd(-1, 1), oy: rnd(-1, 1), oz: rnd(-1, 1)
     });
   }
 
@@ -788,9 +909,9 @@ function buildTree() {
     });
   }
 
-  // ---- 树下礼物盒 ----
+  // ---- 树下礼物盒（暗调统一：墨绿 / 古金 / 酒红 / 铜棕）----
   giftBoxes.length = 0;
-  var colors = TH.lights;
+  var colors = [[92, 132, 100], [176, 140, 78], [128, 58, 60], [150, 116, 82]];
   for (var gi = 0; gi < 6; gi++) {
     var ga = (gi / 6) * TAU + rnd(-0.3, 0.3);
     var gr = rnd(TREE.R * 0.86, TREE.R * 1.18);
@@ -838,11 +959,169 @@ function burstTree(power) {
   }
 }
 
+/* 张手：树散成一团云雾，并跟随手掌（不是一次性爆炸，而是持续被"托着走"） */
+function scatterFollow(info) {
+  var wasIdle = S.mode !== 'scatter';
+  S.mode = 'scatter';
+  S.followHand = true;
+  S.scatterUntil = S.t + 999;      // 手不收回就一直散着
+  if (wasIdle) {
+    // 刚散开时给一点向外的初速，视觉上"炸成一团"
+    for (var i = 0; i < tree.length; i++) {
+      var p = tree[i];
+      var dx = p.x, dy = p.y + 40, dz = p.z;
+      var len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      var sp = rnd(140, 420);
+      p.vx += (dx / len) * sp + rnd(-60, 60);
+      p.vy += (dy / len) * sp * 0.8 + rnd(20, 120);
+      p.vz += (dz / len) * sp + rnd(-60, 60);
+      p.appear = 1;
+    }
+  }
+  setAttract(info);
+}
+
+/* 把掌心屏幕坐标换算成世界坐标，作为云雾的"锚点" */
+function setAttract(info) {
+  if (!info) return;
+  var sx = info.cx * VW;              // 注意：cx 已经做过镜像
+  var sy = info.cy * VH;
+  var ux = (sx - CX) / (S0 * Math.max(0.35, S.zoom));
+  var uy = -(sy - CY) / (S0 * Math.max(0.35, S.zoom));
+  // 平滑跟随，避免抖动
+  S.attract.x = lerp(S.attract.x, clamp(ux, -TREE.R * 5, TREE.R * 5), 0.18);
+  S.attract.y = lerp(S.attract.y, clamp(uy, -TREE.H * 0.9, TREE.H * 0.9), 0.18);
+  S.attractOn = true;
+}
+
 /* 聚拢：加速回 home */
 function gatherTree() {
   S.mode = 'gather';
+  S.followHand = false;
+  S.attractOn = false;
   S.gatherUntil = S.t + 1.8;
   S.zoomTarget = clamp(S.zoomTarget, 0.92, 1.16);
+}
+
+/* ---------------------------------------------------------------------------
+ * 7.5 开场：透明五角星从底部沿螺旋轨迹升起 → 随机揭示整棵树
+ * ------------------------------------------------------------------------- */
+var starTrail = [];
+var INTRO_DUR = 3.2;        // 星星上升用时（秒）
+
+function startIntro() {
+  S.introOn = true;
+  S.introT0 = S.t;
+  S.introT0w = performance.now() / 1000;    // 用真实时间推进，低帧率下也不会拖沓
+  S.started = false;
+  S.introDone = false;
+  S.mode = 'idle';
+  S.followHand = false;
+  S.attractOn = false;
+  S.zoom = 0.9; S.zoomTarget = 1;
+  starTrail.length = 0;
+  for (var i = 0; i < tree.length; i++) tree[i].appear = 0;
+  setChip('✨ 圣诞星正在升起…', 'on');
+}
+
+function finishIntro() {
+  S.introOn = false;
+  S.introDone = true;
+  S.started = true;
+  S.startTime = S.t;
+  resetParticles();
+
+  // 随机挑一种"亮相"方式
+  var rv = Math.floor(rnd(3));
+  if (rv === 1) {
+    // 从树心向外长出
+    for (var i = 0; i < tree.length; i++) {
+      var p = tree[i];
+      var dd = Math.sqrt(p.hx * p.hx + (p.hy + 120) * (p.hy + 120) + p.hz * p.hz) / TREE.H;
+      p.delay = dd * 1.05 + rnd(0.2);
+    }
+  } else if (rv === 2) {
+    // 一起浮现
+    for (var j = 0; j < tree.length; j++) tree[j].delay = rnd(0.45);
+  }
+  S.yaw = rnd(TAU);              // 随机一个初始朝向
+  spawnFirework(VW * 0.5, VH * 0.34, rnd(360), 1.0);
+  toast(rv === 1 ? '🎄 圣诞树从树心长了出来' : (rv === 2 ? '🎄 灯光一起亮了' : '🎄 圣诞树从底部升起'));
+}
+
+/* 被拆成"一团"时的高度规划：只画星星本体 */
+function drawStar(x, y, r, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'lighter';
+  // 光晕
+  sprite(SPR.white, 0, 0, r * 7.4, 0.30 * alpha);
+  sprite(SPR.gold, 0, 0, r * 5.4, 0.34 * alpha);
+
+  ctx.beginPath();
+  for (var i = 0; i < 10; i++) {
+    var ang = -Math.PI / 2 + i * Math.PI / 5;
+    var rad = (i % 2 === 0) ? r : r * 0.42;
+    var px = Math.cos(ang) * rad, py = Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  // 透明玻璃质感：淡填充 + 亮描边
+  ctx.fillStyle = 'rgba(255,246,226,' + (0.24 * alpha) + ')';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.4, r * 0.11);
+  ctx.strokeStyle = 'rgba(255,246,226,' + (1 * alpha) + ')';
+  ctx.shadowColor = 'rgba(255,236,196,' + (1 * alpha) + ')';
+  ctx.shadowBlur = r * 2.0;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // 中心亮核
+  var g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.55);
+  g.addColorStop(0, 'rgba(255,255,250,' + (0.9 * alpha) + ')');
+  g.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, TAU); ctx.fill();
+  ctx.restore();
+  ctx.globalCompositeOperation = 'lighter';
+}
+
+function drawIntroStar() {
+  if (!S.introOn) { starTrail.length = 0; return; }
+  ctx.globalAlpha = 1;                                // 前面的绘制可能留下透明度，这里复位
+  var p = clamp((performance.now() / 1000 - S.introT0w) / INTRO_DUR, 0, 1);
+  var ease = Math.pow(p, 0.72);                       // 起步快一点，别在屏幕外磨蹭
+  var turns = 2.5;                                    // 螺旋圈数
+  var ang = ease * turns * TAU - Math.PI / 2;
+  var radius = VW * 0.30 * (1 - ease * 0.88);
+  var topPr = project(0, TREE.H * 0.5 + 30, 0, PA);   // 树顶（世界 y 向上为正）
+  var topY = topPr.ok ? topPr.y : CY - VH * 0.28;
+  var baseY = VH * 0.99;
+  var cy = lerp(baseY, topY, ease);
+  var cx = CX + Math.cos(ang) * radius;
+  var yy = cy + Math.sin(ang) * radius * 0.30;
+
+  starTrail.push({ x: cx, y: yy, a: 1 });
+  if (starTrail.length > 34) starTrail.shift();
+
+  // 拖尾
+  ctx.globalCompositeOperation = 'lighter';
+  for (var i = 0; i < starTrail.length; i++) {
+    var t = starTrail[i];
+    var f = i / starTrail.length;
+    sprite(SPR.white, t.x, t.y, 12 + f * 30, 0.05 + f * 0.13);
+    sprite(SPR.gold, t.x, t.y, 8 + f * 20, 0.04 + f * 0.10);
+  }
+
+  drawStar(cx, yy, 30 + 6 * Math.sin(S.t * 5), 1);
+
+  // 上升到顶后淡出，把舞台交给树
+  if (p > 0.93) {
+    var fade = 1 - (p - 0.93) / 0.07;
+    ctx.globalAlpha = clamp(fade, 0, 1);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 /* ---------------------------------------------------------------------------
@@ -862,9 +1141,22 @@ function drawBaseGlow() {
   ctx.globalAlpha = 1;
 }
 
+/* 散开跟手时，彩灯 / 小球 / 铃铛也要一起飞进掌心那团云雾 */
+function cloudPos(o) {
+  if (S.cloud <= 0.002) return o;
+  var rad = 205;
+  var tx = S.attract.x + (o.ox || 0) * rad;
+  var ty = S.attract.y + (o.oy || 0) * rad * 0.78;
+  var tz = o.z * 0.42 + (o.oz || 0) * rad * 0.55;
+  return {
+    x: lerp(o.x, tx, S.cloud),
+    y: lerp(o.y, ty, S.cloud),
+    z: lerp(o.z, tz, S.cloud)
+  };
+}
+
 /* 树身暖色底光：让整棵树有"发光体"的厚度，而不是一堆孤立亮点 */
-function drawTreeHalo() {
-  for (var i = 0; i < 3; i++) {
+function drawTreeHalo() {  for (var i = 0; i < 3; i++) {
     var yy = -TREE.H * 0.34 + i * TREE.H * 0.30;
     var pr = project(0, yy, 0, PA);
     if (!pr.ok) continue;
@@ -878,14 +1170,59 @@ function drawOrnaments() {
   var n = Math.round(ornaments.length * clamp(S.lightMul, 0, 2));
   for (var i = 0; i < n; i++) {
     var o = ornaments[i];
-    var pr = project(o.x, o.y, o.z, PA);
+    var oq = cloudPos(o);
+    var pr = project(oq.x, oq.y, oq.z, PA);
     if (!pr.ok) continue;
     var blink = 0.55 + 0.45 * Math.sin(S.t * o.sp + o.ph);
     var img = SPR.lights[o.c];
     var size = o.size * pr.s * (2.0 + 0.5 * blink);
-    sprite(img, pr.x, pr.y, size, 0.82 * blink * o.bl);
+    sprite(img, pr.x, pr.y, size, 0.62 * blink * o.bl);
     // 灯芯高光
-    sprite(SPR.white, pr.x, pr.y, size * 0.28, 0.7 * blink);
+    sprite(SPR.white, pr.x, pr.y, size * 0.26, 0.42 * blink);
+  }
+}
+
+/* 小球颗粒：小圆球 + 顶侧高光，做出一点体积感（暗调、低饱和） */
+function drawBaubles() {
+  var n = Math.round(baubles.length * clamp(S.lightMul, 0, 2));
+  for (var i = 0; i < n; i++) {
+    var b = baubles[i];
+    var bq = cloudPos(b);
+    var pr = project(bq.x, bq.y, bq.z, PA);
+    if (!pr.ok) continue;
+    var breathe = 0.72 + 0.28 * Math.sin(S.t * b.sp + b.ph);
+    var r = b.s * pr.s * 1.05;
+    var img = SPR.bauble[b.ci];
+    // 外发光（很轻）
+    sprite(img, pr.x, pr.y, r * 3.0, 0.22 * breathe);
+    // 球体
+    var g = ctx.createRadialGradient(
+      pr.x - r * 0.34, pr.y - r * 0.36, r * 0.10,
+      pr.x, pr.y, r * 1.05
+    );
+    if (b.ci === 0) {          // 墨绿
+      g.addColorStop(0, 'rgba(190,236,198,' + (0.95 * breathe) + ')');
+      g.addColorStop(0.45, 'rgba(74,146,102,' + (0.92 * breathe) + ')');
+      g.addColorStop(1, 'rgba(18,52,36,0.9)');
+    } else if (b.ci === 1) {   // 古金
+      g.addColorStop(0, 'rgba(255,240,198,' + (0.95 * breathe) + ')');
+      g.addColorStop(0.45, 'rgba(212,168,92,' + (0.92 * breathe) + ')');
+      g.addColorStop(1, 'rgba(96,64,22,0.9)');
+    } else {                   // 暗红
+      g.addColorStop(0, 'rgba(255,214,206,' + (0.9 * breathe) + ')');
+      g.addColorStop(0.45, 'rgba(176,66,58,' + (0.9 * breathe) + ')');
+      g.addColorStop(1, 'rgba(62,14,14,0.9)');
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, r, 0, TAU);
+    ctx.fill();
+    // 高光点
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.55 * breathe) + ')';
+    ctx.beginPath();
+    ctx.arc(pr.x - r * 0.32, pr.y - r * 0.34, r * 0.22, 0, TAU);
+    ctx.fill();
   }
 }
 
@@ -893,7 +1230,8 @@ function drawOrnaments() {
 function drawBells() {
   for (var i = 0; i < bells.length; i++) {
     var b = bells[i];
-    var pr = project(b.x, b.y, b.z, PA);
+    var bq2 = cloudPos(b);
+    var pr = project(bq2.x, bq2.y, bq2.z, PA);
     if (!pr.ok) continue;
     var sway = Math.sin(S.t * 1.6 + b.ph) * 0.18;
     var s = b.s * pr.s * 1.5;
@@ -1108,7 +1446,8 @@ function initPhotoSlots() {
       y: y,
       z: Math.sin(slot[i].ang) * r,
       w: slot[i].w,
-      ratio: 1
+      ratio: 1,
+      ox: rnd(-1, 1), oy: rnd(-1, 1), oz: rnd(-1, 1)
     });
   }
 }
@@ -1132,7 +1471,8 @@ function drawPhotos() {
   ctx.globalCompositeOperation = 'source-over';
   for (var i = 0; i < photos.length; i++) {
     var p = photos[i];
-    var pr = project(p.x, p.y, p.z, PA);
+    var pq = cloudPos(p);
+    var pr = project(pq.x, pq.y, pq.z, PA);
     if (!pr.ok) continue;
     var eff = p.ang + S.yaw;
     var facing = Math.sin(eff);             // >0 表示朝向镜头
@@ -1222,10 +1562,10 @@ function drawHero() {
   ctx.restore();
   ctx.globalCompositeOperation = 'source-over';
 
-  // 外圈
+  // 外圈：没照片时也保持低调，只留虚线圈
   ctx.beginPath();
   ctx.arc(pr.x, pr.y, r, 0, TAU);
-  ctx.fillStyle = 'rgba(12,16,32,0.85)';
+  ctx.fillStyle = heroPhoto ? 'rgba(12,16,32,0.85)' : 'rgba(12,16,32,0.32)';
   ctx.fill();
 
   if (heroPhoto) {
@@ -1239,14 +1579,16 @@ function drawHero() {
     ctx.drawImage(heroPhoto, pr.x - iw * sc / 2, pr.y - ih * sc / 2, iw * sc, ih * sc);
     ctx.restore();
   } else {
+    ctx.globalAlpha = 0.5;
     ctx.fillStyle = 'rgba(255,235,205,0.8)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = (r * 0.85) + 'px system-ui,sans-serif';
+    ctx.font = (r * 0.7) + 'px system-ui,sans-serif';
     ctx.fillText('＋', pr.x, pr.y - r * 0.05);
-    ctx.font = (r * 0.22) + 'px system-ui,sans-serif';
+    ctx.font = (r * 0.2) + 'px system-ui,sans-serif';
     ctx.fillStyle = 'rgba(255,235,205,0.6)';
-    ctx.fillText('PHOTO', pr.x, pr.y + r * 0.55);
+    ctx.fillText('PHOTO', pr.x, pr.y + r * 0.5);
+    ctx.globalAlpha = 1;
   }
 
   // 光环描边
@@ -1679,7 +2021,10 @@ function drawHandPreview(lm) {
   }
 }
 
-/* 手势判定：返回 open / fist / pinch / idle */
+/* 手势判定：返回 open / fist / pinch / idle
+   - open  ：五指张开（掌心朝镜头）
+   - fist  ：四指全弯、拇食指靠近（握拳）
+   - pinch ：拇指尖与食指尖捏在一起（其余手指不张满）→ 打开照片查看器 */
 function classify(lm) {
   var d = function (a, b) {
     return Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y, (lm[a].z - lm[b].z) * 0.6);
@@ -1691,13 +2036,13 @@ function classify(lm) {
     ext.push(d(0, pairs[i][0]) > d(0, pairs[i][1]) * 1.14 ? 1 : 0);
   }
   var fingers = ext[0] + ext[1] + ext[2] + ext[3];
-  var pinch = d(4, 8) / palm;              // 拇指尖 ↔ 食指尖
+  var pinch = d(4, 8) / palm;              // 拇指尖 ↔ 食指尖（越小越捏紧）
   var spread = d(4, 20) / palm;            // 拇指 ↔ 小指张开度
 
   var g = 'idle';
-  if (fingers === 0 && pinch < 0.62) g = 'fist';
-  else if (fingers >= 4) g = 'open';
-  else if (ext[2] && ext[3] && pinch < 0.48) g = 'pinch';
+  if (fingers === 0 && pinch < 0.62) g = 'fist';          // 握拳
+  else if (pinch < 0.30 && fingers <= 3) g = 'pinch';     // 拇指+食指捏合
+  else if (fingers >= 4) g = 'open';                      // 张手
 
   return { g: g, palm: palm, spread: spread, pinch: pinch, cx: 1 - lm[9].x, cy: lm[9].y };
 }
@@ -1705,29 +2050,46 @@ function classify(lm) {
 function onHandResults(res) {
   var lms = res.multiHandLandmarks && res.multiHandLandmarks[0];
   lastHand = lms || null;
-  if (lms) handSeenAt = S.t;
+  if (lms) { handSeenAt = S.t; S.lastHandAt = S.t; }
   drawHandPreview(lms);
 
   if (!lms) {
     if (S.t - handSeenAt > 0.7) {
-      setChip('手势已开启 · 举起手掌', 'on');
+      setChip(S.viewerOpen ? '手势已开启 · 捏合/握拳控制照片' : '手势已开启 · 举起手掌', 'on');
       G.stable = 'none'; G.hasPrev = false;
     }
+    // 手收回去了：散开的云雾自己聚回树
+    if (S.followHand && S.t - handSeenAt > 0.55) gatherTree();   // 手离开画面才收拢
     return;
   }
 
   var info = classify(lms);
 
-  // ---- 横向挥动检测（用掌心 x 速度）----
+  // ---- 横向滑动检测（用掌心 x 速度）----
   if (G.hasPrev) {
     var vx = info.cx - G.px;
-    if (Math.abs(vx) > 0.055 && S.t - G.lastSwipe > 0.45) {
-      S.yawBoost = clamp(S.yawBoost + (vx > 0 ? 3.4 : -3.4), -6, 6);
+    if (Math.abs(vx) > 0.055 && S.t - G.lastSwipe > 0.42) {
       G.lastSwipe = S.t;
-      setChip((vx > 0 ? '👉 向右挥 · 加速旋转' : '👈 向左挥 · 加速旋转'), 'on hot');
+      if (S.viewerOpen) {
+        // 查看器里：食指向左/右滑 = 切换照片
+        viewerStep(vx > 0 ? -1 : 1);
+      } else {
+        S.yawBoost = clamp(S.yawBoost + (vx > 0 ? 3.4 : -3.4), -6, 6);
+        setChip((vx > 0 ? '👉 向右挥 · 加速旋转' : '👈 向左挥 · 加速旋转'), 'on hot');
+      }
     }
   }
   G.px = info.cx; G.py = info.cy; G.hasPrev = true;
+
+  // ---- 连续量：查看器打开时，拇指食指开合实时缩放照片 ----
+  if (S.viewerOpen) {
+    var z = clamp(info.pinch * 3.4, 1, 3.4);
+    S.viewZoom = lerp(S.viewZoom, z, 0.22);
+    applyViewTransform();
+  }
+
+  // ---- 张手跟随：每帧刷新锚点，让云雾黏在手掌上 ----
+  if (S.followHand && G.stable === 'open') setAttract(info);
 
   // ---- 状态防抖（连续 3 帧一致才切换）----
   if (info.g === G.raw) G.rawCount++;
@@ -1736,31 +2098,25 @@ function onHandResults(res) {
     G.stable = G.raw;
     onGestureChange(G.stable, info);
   }
-
-  // ---- 捏合：手掌越大（离镜头越近）→ 拉近镜头 ----
-  if (G.stable === 'pinch') {
-    S.zoomTarget = clamp(0.85 + (info.palm - 0.10) * 4.6, 0.85, 1.75);
-  }
 }
 
 function onGestureChange(g, info) {
   if (g === 'open') {
-    if (S.t - G.lastBurst > 1.4) {
-      G.lastBurst = S.t;
-      triggerBurst(1.15);
-      setChip('🖐 张手 · 全屏爆发！', 'on hot');
-    }
-    S.mode = 'scatter';
-    S.scatterUntil = S.t + 3.4;
+    if (S.viewerOpen) return;          // 看照片时不打散树
+    scatterFollow(info);
+    setChip('🖐 张手 · 树散成一团，跟着手掌走', 'on hot');
   } else if (g === 'fist') {
+    if (S.viewerOpen) { closeViewer(); setChip('✊ 握拳 · 关闭照片', 'on hot'); return; }
     gatherTree();
     setChip('✊ 握拳 · 粒子急速聚拢', 'on hot');
     S.zoomTarget = clamp(S.zoomTarget * 0.96, 0.9, 1.4);
   } else if (g === 'pinch') {
-    gatherTree();                    // 捏合 → 粒子收缩聚拢
-    setChip('🤏 捏合 · 收拢并拉近', 'on hot');
+    if (!S.viewerOpen) {
+      openViewer(0);
+      setChip('🤏 捏合 · 打开照片墙', 'on hot');
+    }
   } else if (g === 'idle') {
-    setChip('手势已开启 · 举起手掌', 'on');
+    setChip(S.viewerOpen ? '手势已开启 · 捏合/握拳控制照片' : '手势已开启 · 举起手掌', 'on');
   }
 }
 
@@ -2014,6 +2370,7 @@ function handleFiles(files) {
         slot.img = img;
         slot.ratio = img.width / img.height;
         if (!heroPhoto) heroPhoto = img;
+        if (S.viewerOpen) renderViewer();      // 查看器开着时实时补上
         toast('照片已挂上圣诞树 🎄');
       };
       img.src = ev.target.result;
@@ -2030,12 +2387,154 @@ function pickPhoto(multiple) {
   fileInput.click();
 }
 
+/* ---------------------------------------------------------------------------
+ * 照片查看器：捏合打开 → 可放大 → 食指左右滑切图
+ * （手势、鼠标、键盘都能操作；手机/电脑通用）
+ * ------------------------------------------------------------------------- */
+function viewerList() {
+  var out = [];
+  if (heroPhoto && heroPhoto.src) out.push(heroPhoto);
+  for (var i = 0; i < photos.length; i++) {
+    var im = photos[i].img;
+    if (im && im.src && out.indexOf(im) < 0) out.push(im);
+  }
+  return out;
+}
+
+function applyViewTransform() {
+  var img = $('vwImg');
+  if (!img) return;
+  img.style.transform =
+    'translate(' + S.viewPanX.toFixed(1) + 'px,' + S.viewPanY.toFixed(1) + 'px) scale(' + S.viewZoom.toFixed(3) + ')';
+}
+
+function renderViewer() {
+  var list = viewerList();
+  var img = $('vwImg'), empty = $('vwEmpty'), thumbs = $('vwThumbs');
+  // 只有一张照片时，左右箭头没有意义，藏起来
+  var nav = document.querySelectorAll('#viewer .vw-nav');
+  for (var n = 0; n < nav.length; n++) nav[n].style.display = list.length > 1 ? 'flex' : 'none';
+  if (!list.length) {
+    img.style.display = 'none';
+    empty.style.display = 'block';
+    thumbs.innerHTML = '';
+    return;
+  }
+  empty.style.display = 'none';
+  img.style.display = 'block';
+  if (S.viewerIdx >= list.length) S.viewerIdx = 0;
+  if (S.viewerIdx < 0) S.viewerIdx = list.length - 1;
+  img.src = list[S.viewerIdx].src;
+  applyViewTransform();
+
+  // 缩略图
+  var html = '';
+  for (var i = 0; i < list.length; i++) {
+    html += '<img data-i="' + i + '" src="' + list[i].src + '" class="' + (i === S.viewerIdx ? 'on' : '') + '" alt="">';
+  }
+  thumbs.innerHTML = html;
+}
+
+function openViewer(idx) {
+  S.viewerOpen = true;
+  S.viewZoom = 1;
+  S.viewPanX = 0;
+  S.viewPanY = 0;
+  S.viewerIdx = idx || 0;
+  $('viewer').classList.add('on');
+  renderViewer();
+  if (!viewerList().length) toast('还没有照片：点 🎨 →「＋ 上传照片」');
+}
+
+function closeViewer() {
+  S.viewerOpen = false;
+  S.viewZoom = 1;
+  S.viewPanX = 0;
+  S.viewPanY = 0;
+  $('viewer').classList.remove('on');
+  applyViewTransform();
+}
+
+function viewerStep(d) {
+  var list = viewerList();
+  if (list.length < 2) return;
+  S.viewerIdx = (S.viewerIdx + d + list.length) % list.length;
+  S.viewZoom = Math.max(1, S.viewZoom * 0.86);   // 切图时轻微回正
+  S.viewPanX = 0; S.viewPanY = 0;
+  renderViewer();
+  toast('照片 ' + (S.viewerIdx + 1) + ' / ' + list.length);
+}
+
+/* 查看器内的鼠标/触摸操作 */
+(function bindViewer() {
+  var vw = $('viewer');
+  $('vwClose').addEventListener('click', closeViewer);
+  $('vwPrev').addEventListener('click', function () { viewerStep(-1); });
+  $('vwNext').addEventListener('click', function () { viewerStep(1); });
+  $('vwThumbs').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.dataset && t.dataset.i !== undefined) {
+      S.viewerIdx = parseInt(t.dataset.i, 10) || 0;
+      S.viewZoom = 1; S.viewPanX = 0; S.viewPanY = 0;
+      renderViewer();
+    }
+  });
+  vw.addEventListener('click', function (e) {
+    if (e.target === vw) closeViewer();
+  });
+
+  // 拖拽平移
+  var drag = null;
+  var stage = $('vwStage');
+  stage.addEventListener('pointerdown', function (e) {
+    if (e.target.tagName === 'BUTTON') return;
+    drag = { x: e.clientX, y: e.clientY, px: S.viewPanX, py: S.viewPanY };
+    stage.setPointerCapture && stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    S.viewPanX = drag.px + (e.clientX - drag.x);
+    S.viewPanY = drag.py + (e.clientY - drag.y);
+    applyViewTransform();
+  });
+  stage.addEventListener('pointerup', function () { drag = null; });
+  stage.addEventListener('pointercancel', function () { drag = null; });
+
+  // 滚轮缩放（电脑）
+  stage.addEventListener('wheel', function (e) {
+    if (!S.viewerOpen) return;
+    e.preventDefault();
+    S.viewZoom = clamp(S.viewZoom * (1 - e.deltaY * 0.0015), 1, 4);
+    applyViewTransform();
+  }, { passive: false });
+
+  // 双指缩放（手机）
+  var pts = {};
+  stage.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2) {
+      pts.d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      pts.z = S.viewZoom;
+    }
+  }, { passive: true });
+  stage.addEventListener('touchmove', function (e) {
+    if (e.touches.length === 2 && pts.d) {
+      var d2 = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      S.viewZoom = clamp(pts.z * (d2 / pts.d), 1, 4);
+      applyViewTransform();
+    }
+  }, { passive: true });
+  stage.addEventListener('touchend', function () { pts.d = 0; }, { passive: true });
+})();
+
 /* --- 重置 --- */
 function doReset() {
   S.mode = 'idle';
+  S.followHand = false;
+  S.attractOn = false;
   S.yawBoost = 0;
   S.yaw = 0;
   S.zoomTarget = 1;
+  if (S.viewerOpen) closeViewer();
   for (var i = 0; i < photos.length; i++) { photos[i].img = null; }
   heroPhoto = null;
   sparks.length = 0;
@@ -2089,6 +2588,8 @@ document.getElementById('dock').addEventListener('click', function (e) {
   } else if (act === 'burst') {
     triggerBurst(1);
     toast('✨ 手动放一场烟花');
+  } else if (act === 'photo') {
+    if (S.viewerOpen) closeViewer(); else openViewer(0);
   } else if (act === 'panel') {
     var open = $('panel').classList.toggle('show');
     btn.classList.toggle('on', open);
@@ -2228,18 +2729,27 @@ cv.addEventListener('wheel', function (e) {
 /* 键盘 */
 window.addEventListener('keydown', function (e) {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'Escape' && S.viewerOpen) { closeViewer(); return; }
+  if (S.viewerOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    viewerStep(e.key === 'ArrowLeft' ? -1 : 1);
+    return;
+  }
   if (e.code === 'Space') { e.preventDefault(); triggerBurst(1); }
   else if (e.key === 'r' || e.key === 'R') doReset();
   else if (e.key === 'm' || e.key === 'M') { S.musicOn ? stopMusic() : startMusic(); }
   else if (e.key === 'f' || e.key === 'F') toggleFull();
+  else if (e.key === 'p' || e.key === 'P') { S.viewerOpen ? closeViewer() : openViewer(0); }
 });
 
 /* --- 开始 --- */
 $('enter').addEventListener('click', function () {
   $('start').classList.add('hide');
-  S.started = true;
-  S.startTime = S.t;
-  resetParticles();
+  // 彻底移出合成层，避免 backdrop-filter 留下残影
+  setTimeout(function () {
+    var el = $('start');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }, 1000);
+  startIntro();                        // 透明五角星螺旋上升 → 随机揭示圣诞树
   setTimeout(function () { initHands(); }, 260);
   setTimeout(function () { startMusic(); }, 120);
 });
@@ -2287,6 +2797,16 @@ function update(dt) {
   // 模式自动回落
   if (S.mode === 'scatter' && S.t > S.scatterUntil) S.mode = 'idle';
   if (S.mode === 'gather' && S.t > S.gatherUntil) S.mode = 'idle';
+  if (S.followHand && S.t - S.lastHandAt > 0.8) gatherTree();   // 手离开就自己聚回来
+
+  // 装饰物在"树上"和"掌心云团"之间过渡
+  S.cloud = lerp(S.cloud, (S.followHand && S.attractOn) ? 1 : 0, clamp(dt * 5.5, 0, 1));
+
+  // 开场：星星绕树螺旋上升
+  if (S.introOn) {
+    S.yaw += dt * 0.6;
+    if (performance.now() / 1000 - S.introT0w >= INTRO_DUR) finishIntro();
+  }
 
   updateSnow(dt);
   updateSparks(dt);
@@ -2298,6 +2818,7 @@ function update(dt) {
 function drawTree(dt) {
   var gathering = S.mode === 'gather';
   var scatter = S.mode === 'scatter';
+  var following = S.followHand && S.attractOn;
   var k = gathering ? 52 : (scatter ? 0.7 : 13);
   var damp = Math.pow(gathering ? 0.05 : (scatter ? 0.80 : 0.13), dt);
 
@@ -2312,19 +2833,31 @@ function drawTree(dt) {
     }
     if (p.appear <= 0.01) continue;
 
-    // 弹簧：回 home（或散开时弱引力）
-    var ddx = p.hx - p.x, ddy = p.hy - p.y, ddz = p.hz - p.z;
+    // 目标点：平时回 home；张手时聚成一团云雾、绕着手掌走
+    var tx = p.hx, ty = p.hy, tz = p.hz;
+    var kk0 = k, damp0 = damp;
+    if (following) {
+      var rad = 205;
+      tx = S.attract.x + p.ox * rad;
+      ty = S.attract.y + p.oy * rad * 0.88;
+      tz = p.z * 0.42 + p.oz * rad * 0.55;
+      kk0 = 7.2;
+      damp0 = Math.pow(0.26, dt);
+    }
+
+    // 弹簧：回目标点
+    var ddx = tx - p.x, ddy = ty - p.y, ddz = tz - p.z;
     var d2 = ddx * ddx + ddy * ddy + ddz * ddz;
-    // 离 home 越远回位越猛，避免散开后"飘太久"
-    var kk = Math.min(k * (d2 > 90000 ? 2.6 : 1) * dt, 0.55);
+    // 离目标越远回位越猛，避免散开后"飘太久"
+    var kk = Math.min(kk0 * (d2 > 90000 ? 2.6 : 1) * dt, 0.55);
     p.vx += ddx * kk;
     p.vy += ddy * kk;
     p.vz += ddz * kk;
-    if (scatter) {
+    if (scatter && !following) {
       if (d2 > 313600) { p.vx *= 0.93; p.vy *= 0.93; p.vz *= 0.93; }  // 散开半径上限 ≈560
       p.vy -= 26 * dt;   // 轻微下坠漂浮
     }
-    p.vx *= damp; p.vy *= damp; p.vz *= damp;
+    p.vx *= damp0; p.vy *= damp0; p.vz *= damp0;
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
 
     // 呼吸抖动
@@ -2367,37 +2900,48 @@ function render(dt) {
   // 远处雪
   drawSnow(false);
 
-  // 树底氛围光
-  drawBaseGlow();
-  drawTreeHalo();
+  // 开场：只有星空、雪和那颗上升的星星，装饰全部先藏起来
+  var showDeco = !S.introOn;
+
+  // 树底氛围光（散开的瞬间一起淡出，别留在原地穿帮）
+  var groundOn = showDeco && S.cloud < 0.55;
+  if (groundOn) { drawBaseGlow(); drawTreeHalo(); }
 
   // 礼物盒（树下）
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
-  drawGifts();
+  if (groundOn) drawGifts();
 
   // 树主体粒子
   ctx.globalCompositeOperation = 'lighter';
   drawTree(dt);
 
   // 装饰
-  drawOrnaments();
-  drawBells();
-  drawFlakes();
+  if (showDeco) {
+    drawOrnaments();
+    drawBaubles();
+    drawBells();
+    drawFlakes();
 
-  // 照片墙
-  drawPhotos();
+    // 照片墙
+    drawPhotos();
 
-  // 树顶爱心 + 顶部照片
-  ctx.globalCompositeOperation = 'lighter';
-  drawHeart();
-  drawHero();
+    // 树顶爱心 + 顶部照片（散开时藏起来）
+    if (S.cloud < 0.55) {
+      ctx.globalCompositeOperation = 'lighter';
+      drawHeart();
+      drawHero();
+    }
+  }
 
   // 烟花 & 爆飞礼物
   ctx.globalCompositeOperation = 'lighter';
   drawSparks();
   ctx.globalCompositeOperation = 'source-over';
   drawFlyGifts();
+
+  // 开场那颗上升的透明五角星
+  drawIntroStar();
 
   // 近处雪
   ctx.globalCompositeOperation = 'lighter';
@@ -2485,8 +3029,6 @@ function boot() {
 }
 
 boot();
-
-
 
 })();
 </script>
