@@ -466,6 +466,7 @@
 
   <h3>手势说明</h3>
   <div class="hint">
+    点底部 <b>🖐</b> 开启：先弹摄像头授权，再下载手势模型（再点一下关闭摄像头）。<br>
     <b style="color:#ffd7ea">🖐 张掌</b>：整团粒子散成星云，跟着手掌走<br>
     <b style="color:#ffd7ea">✊ 握拳</b>：星光归位，重新聚成当前形态<br>
     <b style="color:#ffd7ea">🤏 捏合</b>（拇指+食指）：取出最近那张照片<br>
@@ -518,9 +519,9 @@
   <div class="sub">gesture · particle · tree</div>
   <button id="enter">点 击 开 始</button>
   <div class="tips">
-    允许摄像头，用手掌点亮它 ✨<br>
+    点开始 → 浏览器会先问摄像头权限，允许它 ✨<br>
     张掌散成星云 · 握拳归位 · 捏合取照片<br>
-    手势需联网加载模型；断网也能看完整画面，用底部按钮 / 键盘 1–5 换形态
+    手势模型要联网下载；下不下来也能看完整画面，用底部按钮 / 键盘 1–5 换形态
   </div>
 </div>
 
@@ -2126,44 +2127,130 @@ function setChip(text, cls) {
   chip.className = cls || '';
 }
 
-/* 多个 CDN 并行抢跑：谁先加载成功就用谁，避免串行等待 */
+/* 多个 CDN 并行抢跑：谁先加载成功就用谁；每个都带自己的超时，卡住的那个不会拖累整体 */
 function loadHandsScript() {
   return new Promise(function (resolve, reject) {
-    var bases = HANDS_CDNS.slice(0, 3);
+    if (window.Hands) { resolve(HANDS_CDNS[0]); return; }
     var settled = false, fails = 0;
-    bases.forEach(function (b) {
+
+    function failOnce() {
+      if (settled) return;
+      fails++;
+      if (fails >= HANDS_CDNS.length) {
+        settled = true;
+        reject(new Error('所有 CDN 均不可用'));
+      }
+    }
+
+    HANDS_CDNS.forEach(function (b) {
       var s = document.createElement('script');
       s.src = b + 'hands.js';
       s.crossOrigin = 'anonymous';
+      s.async = true;
+      var timer = setTimeout(failOnce, 9000);
       s.onload = function () {
+        clearTimeout(timer);
         if (settled) return;
+        if (!window.Hands) { failOnce(); return; }
         settled = true;
         resolve(b);
       };
       s.onerror = function () {
-        fails++;
-        if (fails >= bases.length && !settled) {
-          settled = true;
-          reject(new Error('所有 CDN 均不可用'));
-        }
+        clearTimeout(timer);
+        failOnce();
       };
       document.head.appendChild(s);
     });
-    setTimeout(function () {
-      if (settled) return;
-      settled = true;
-      if (window.Hands) resolve(bases[0]);
-      else reject(new Error('加载超时'));
-    }, 10000);
   });
 }
 
-async function initHands() {
-  if (hands) return true;
-  var base = null;
+/* 单独抽出来：先开摄像头，用户马上能看到授权弹窗和画面 */
+async function openCamera() {
+  if (videoReady && camStream) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    var e0 = new Error(secure ? '这个浏览器不让网页调用摄像头（试试系统 Chrome / Safari）' : '不是 https 打开，浏览器禁止调用摄像头');
+    e0.name = 'SecurityError';
+    throw e0;
+  }
+  var req = navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+    audio: false
+  });
+  // 授权气泡可能一直没人点，别让界面卡在“正在开启”
+  var timeout = new Promise(function (_, rej) {
+    setTimeout(function () {
+      var e = new Error('等不到摄像头授权：看地址栏/弹窗里的摄像头图标点「允许」，再点 🖐 重试');
+      e.name = 'TimeoutError';
+      rej(e);
+    }, 15000);
+  });
+  camStream = await Promise.race([req, timeout]);
+  // 超时之后才姗姗来迟的流，直接关掉，别让摄像头一直亮着
+  req.then(function (st) {
+    if (st !== camStream) st.getTracks().forEach(function (t) { t.stop(); });
+  }).catch(function () { });
+
+  video.srcObject = camStream;
+  videoReady = true;
+  $('camWrap').classList.add('show');
+  // 有些浏览器 play() 会一直不 resolve，别为它卡住流程
   try {
-    setChip('正在加载手势模型…');
-    base = await loadHandsScript();
+    await Promise.race([
+      video.play(),
+      new Promise(function (r) { setTimeout(r, 1500); })
+    ]);
+  } catch (e) { console.warn('[手势] 预览播放异常：', e); }
+  return true;
+}
+
+function stopCamera() {
+  sending = false;
+  if (camStream) {
+    camStream.getTracks().forEach(function (t) { t.stop(); });
+    camStream = null;
+  }
+  videoReady = false;
+  try { video.srcObject = null; } catch (e) { }
+  $('camWrap').classList.remove('show');
+  var hb = document.querySelector('[data-act="hand"]');
+  if (hb) hb.classList.remove('on');
+  setChip('摄像头已关闭 · 点 🖐 重新开启');
+}
+
+function camErrText(e) {
+  var n = (e && e.name) || '';
+  if (n === 'NotAllowedError' || n === 'PermissionDeniedError') return '摄像头权限被拒绝：地址栏点允许，或到浏览器设置里放开';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return '没有检测到摄像头（这台设备可能没有摄像头）';
+  if (n === 'NotReadableError' || n === 'TrackStartError') return '摄像头被别的程序占用了，关掉再试';
+  if (n === 'SecurityError') return (e && e.message) || '必须用 https / localhost 打开才能用摄像头';
+  return (e && e.message) || '摄像头打不开';
+}
+
+async function initHands() {
+  // 1) 先要摄像头：立刻能看到画面和授权弹窗，不用干等模型
+  try {
+    setChip('正在打开摄像头…', 'on');
+    await openCamera();
+  } catch (e) {
+    console.warn('[手势] 摄像头失败：', e);
+    setChip('摄像头不可用 · ' + camErrText(e));
+    toast(camErrText(e));
+    return false;
+  }
+
+  if (hands) {
+    setChip('手势已开启 · 举起手掌', 'on');
+    var hb0 = document.querySelector('[data-act="hand"]');
+    if (hb0) hb0.classList.add('on');
+    if (!sending) { sending = true; pump(); }
+    return true;
+  }
+
+  // 2) 再加载手势模型（失败也保留摄像头画面）
+  try {
+    setChip('摄像头已开启 · 正在加载手势模型…', 'on');
+    var base = await loadHandsScript();
     if (!window.Hands || !base) throw new Error('模型脚本加载失败');
 
     hands = new window.Hands({
@@ -2177,30 +2264,23 @@ async function initHands() {
     });
     hands.onResults(onHandResults);
 
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false
-    });
-    video.srcObject = camStream;
-    await video.play();
-    videoReady = true;
-
-    $('camWrap').classList.add('show');
     setChip('手势已开启 · 举起手掌', 'on');
+    var hb1 = document.querySelector('[data-act="hand"]');
+    if (hb1) hb1.classList.add('on');
     if (!sending) { sending = true; pump(); }
     return true;
   } catch (e) {
-    console.warn('[手势] 初始化失败：', e);
-    setChip('手势不可用 · 用触摸操作');
-    toast('无法开启摄像头/模型，已切换为触摸交互');
-    return false;
+    console.warn('[手势] 模型加载失败：', e);
+    setChip('摄像头已开 · 手势模型下载失败（网络受限）');
+    toast('手势模型没下下来，可先用底部按钮 / 键盘 1–5 换形态');
+    return true;
   }
 }
 
 async function pump() {
   if (!sending) return;
   try {
-    if (videoReady && video.videoWidth) {
+    if (hands && videoReady && video.videoWidth) {
       await hands.send({ image: video });
     }
   } catch (e) { /* 单帧失败忽略 */ }
@@ -2870,7 +2950,8 @@ document.getElementById('dock').addEventListener('click', function (e) {
     if (S.musicOn) { stopMusic(); toast('音乐已关闭'); }
     else { startMusic(); toast('🎵 圣诞音乐'); }
   } else if (act === 'hand') {
-    initHands();
+    if (videoReady) { stopCamera(); toast('摄像头已关闭'); }
+    else initHands();
   } else if (act === 'burst') {
     triggerBurst(1);
     toast('✨ 手动放一场烟花');
